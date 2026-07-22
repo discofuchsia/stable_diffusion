@@ -57,6 +57,28 @@ def _message_for(brief: dict, market: str) -> str:
     return messages.get(lang) or messages.get("en") or next(iter(messages.values()), "")
 
 
+def _apply_product_image(base, source_image: str):
+    """Composite a product's source asset onto the generated background.
+
+    The providers are prompt-based, so a product's declared ``input_image``
+    would otherwise be recorded in the report but never appear in the creative.
+    When the asset exists, scale it to ~70% of the canvas and center it over the
+    upper half; when it's missing we already warned, so just return the base.
+    """
+    if not source_image or not os.path.exists(source_image):
+        return base
+    from PIL import Image
+    bg = base.convert("RGBA")
+    prod = Image.open(source_image).convert("RGBA")
+    bw, bh = bg.size
+    scale = (min(bw, bh) * 0.70) / max(prod.width, prod.height)
+    prod = prod.resize((max(1, int(prod.width * scale)), max(1, int(prod.height * scale))))
+    x = (bw - prod.width) // 2
+    y = max(0, int(bh * 0.42) - prod.height // 2)
+    bg.alpha_composite(prod, (x, y))
+    return bg.convert("RGB")
+
+
 def load_brief(path: str) -> dict:
     with open(path, "r", encoding="utf-8") as fh:
         return yaml.safe_load(fh)
@@ -65,11 +87,13 @@ def load_brief(path: str) -> dict:
 def run(brief_path: str) -> int:
     brief = load_brief(brief_path)
 
-    campaign = brief.get("campaign_name", "campaign")
+    # YAML scalars can parse as ints (e.g. a numeric id:) — coerce anything that
+    # will end up in a file path or f-string to str so os.path.join never raises.
+    campaign = str(brief.get("campaign_name", "campaign"))
     palette = brief.get("brand_palette", {}) or {}
     logo_path = brief.get("brand_logo_path")
     logo_present = bool(logo_path and os.path.exists(logo_path))
-    markets = brief.get("target_markets", ["US"]) or ["US"]
+    markets = [str(m) for m in (brief.get("target_markets", ["US"]) or ["US"])]
     audience = brief.get("target_audience", "") or ""
     aspects = brief.get("aspect_ratios", ["1:1"]) or ["1:1"]
     prohibited = brief.get("legal_prohibited_words", []) or []
@@ -77,7 +101,9 @@ def run(brief_path: str) -> int:
     products = brief.get("products", []) or []
 
     generator = brief.get("generator", {}) or {}
-    provider_name = generator.get("provider")
+    # GEN_PROVIDER is documented as an override, so it must win over the brief's
+    # provider when set; fall back to the brief, then to the built-in default.
+    provider_name = os.environ.get("GEN_PROVIDER") or generator.get("provider")
     provider_params = generator.get("params", {}) or {}
 
     campaign_dir = os.path.join(output_root, campaign)
@@ -90,9 +116,12 @@ def run(brief_path: str) -> int:
     total = 0
     flagged = 0
     for product in products:
-        pid = product.get("id", "sku")
-        pname = product.get("name", pid)
-        source_image = product.get("input_image", "")
+        pid = str(product.get("id", "sku"))
+        pname = str(product.get("name", pid))
+        source_image = product.get("input_image", "") or ""
+        if source_image and not os.path.exists(source_image):
+            print(f"[warn] input_image not found for {pid}: {source_image} "
+                  f"(background will be generated from the prompt only)")
 
         for aspect in aspects:
             w, h = _size_for(aspect)
@@ -105,6 +134,11 @@ def run(brief_path: str) -> int:
                     provider_name=provider_name,
                     params=provider_params,
                 )
+
+                # 1b) Composite the product's own asset onto the background so
+                #     the declared input_image actually drives the creative
+                #     (providers are prompt-based and would otherwise ignore it).
+                base = _apply_product_image(base, source_image)
 
                 # 2) Brand-safe composition.
                 creative = render_creative(base, message, logo_path, palette)

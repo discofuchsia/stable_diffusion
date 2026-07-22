@@ -5,14 +5,14 @@
 #     repo-root reference file `comfyui.api`. That client is workflow-driven and
 #     has a different signature, so this module exposes the standard provider
 #     entrypoint the dispatcher expects: generate(w, h, product_name, hint, params).
-#   • It raises a clear error until COMFYUI_API_URL is configured;
-#     generators.generate_image() paints that reason onto a placeholder so the
-#     pipeline always produces output.
+#   • Until the live call is implemented this always raises a clear error —
+#     missing COMFYUI_API_URL, or "not implemented" when it is set — rather than
+#     faking a result. generators.generate_image() catches it and paints the
+#     reason onto a placeholder, so the pipeline still produces visible output.
 ##############################################################################
 from typing import Dict, Any
-from PIL import Image, ImageDraw
+from PIL import Image
 import os
-from ..fallback_placeholder import generate_fallback
 
 def generate(w: int, h: int, product_name: str, hint: str, params: Dict[str, Any]) -> Image.Image:
     api_url = os.environ.get("COMFYUI_API_URL") or (params or {}).get("api_url")
@@ -23,9 +23,12 @@ def generate(w: int, h: int, product_name: str, hint: str, params: Dict[str, Any
         )
 
     # A production integration would submit a workflow JSON, poll for completion,
-    # and download the result. Kept as a labelled placeholder so reviewers can
-    # see the routing path without a live ComfyUI Cloud endpoint.
-    img = generate_fallback(w, h, product_name, hint)
-    d = ImageDraw.Draw(img)
-    d.text((10, 10), "ComfyUI (stub)", fill=(0, 128, 0))
-    return img
+    # and download the result. Until that lands we RAISE rather than silently
+    # returning a placeholder — otherwise a configured endpoint would look like a
+    # successful generation while producing a stub image, and generate_image()
+    # could never detect the failure. Raising lets the caller fall back with a
+    # visible reason painted on the image.
+    raise NotImplementedError(
+        "ComfyUI live integration is not implemented yet "
+        f"(COMFYUI_API_URL={api_url!r}). Wire up the client in comfyui.api."
+    )

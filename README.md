@@ -91,21 +91,13 @@ cd stable_diffusion
 python3 -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
 
-# Generate from brief (defaults to the placeholder provider — no keys needed)
+# Generate from brief. The sample brief uses the Stability provider; with no
+# STABILITY_API_KEY set it falls back to the local placeholder automatically.
 python app.py briefs/sample_brief.yaml
+
+# Force a fully local, no-network run (no keys, no API calls):
+GEN_PROVIDER=placeholder python app.py briefs/sample_brief.yaml
 ```
-
----
-
-## 🧪 Diffusion Training (from scratch)
-
-`train_diffusion.py` implements a complete DDPM with:
-- **Forward process**: Gaussian noise addition with cosine schedule
-- **U-Net**: Encoder/bottleneck/decoder with time embeddings and skip connections
-- **Loss**: MSE on noise prediction
-- **Sampling**: Full DDPM (1000 steps)
-- **Classifier-free guidance**: 10% unconditional dropout, guided inference
-- **Datasets**: MNIST, CIFAR-10
 
 ---
 
