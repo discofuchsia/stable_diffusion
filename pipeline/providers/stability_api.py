@@ -152,4 +152,8 @@ def generate(w: int, h: int, product_name: str, hint: str, params: Dict[str, Any
             raise
 
     # final fallback to SDXL v1
-    sdxl_w, sdxl_h = _sd_
+    sdxl_w, sdxl_h = _sdxl_dims_whitelist(w, h)
+    img = _legacy_sdxl(host, api_key, prompt, sdxl_w, sdxl_h, params or {})
+    if img.size != (target_W, target_H):
+        img = img.resize((target_W, target_H))
+    return img

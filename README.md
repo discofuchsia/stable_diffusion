@@ -77,7 +77,6 @@ stable_diffusion/
 │   ├── layout.py                   # Brand overlay compositing
 │   ├── brand_checks.py             # Palette & compliance validation
 │   └── reporting.py                # CSV QA report generation
-├── train_diffusion.py              # Train DDPM from scratch
 ├── requirements.txt
 └── README.md
 ```
@@ -92,11 +91,8 @@ cd stable_diffusion
 python3 -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
 
-# Generate from brief
+# Generate from brief (defaults to the placeholder provider — no keys needed)
 python app.py briefs/sample_brief.yaml
-
-# Train diffusion model from scratch
-python train_diffusion.py --dataset mnist --epochs 50 --cfg
 ```
 
 ---
